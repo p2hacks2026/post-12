@@ -5,9 +5,14 @@ recordings/raw/
 *.m4a
 *.mp3
 
+# Per-recording figures written automatically by `ani-audio record` / `ani-audio analyze --plot`.
+# Copy the ones worth sharing elsewhere under results/ (or `git add -f`) to commit them.
+results/waveform_fft/
+
 # Local analysis outputs / virtual environments
 .venv/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+.pytest_cache/
 .DS_Store
