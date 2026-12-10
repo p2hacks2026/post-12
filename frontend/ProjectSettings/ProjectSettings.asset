@@ -582,7 +582,7 @@ PlayerSettings:
   enableCrashReportAPI: 0
   cameraUsageDescription: 
   locationUsageDescription: 
-  microphoneUsageDescription: 
+  microphoneUsageDescription: "\u58F0\u306E\u5927\u304D\u3055\u3084\u9577\u3055\u306B\u30A2\u30D0\u30BF\u30FC\u304C\u53CD\u5FDC\u3059\u308B\u305F\u3081\u306B\u30DE\u30A4\u30AF\u3092\u4F7F\u7528\u3057\u307E\u3059\u3002"
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 12.0
   switchNMETAOverride: 
