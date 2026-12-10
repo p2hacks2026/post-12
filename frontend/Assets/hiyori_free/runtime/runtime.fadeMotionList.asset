@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 403ae2dd693bb1d4b924f6b8d206b053, type: 3}
+  m_Name: runtime.fadeMotionList
+  m_EditorClassIdentifier: Live2D.Cubism::Live2D.Cubism.Framework.MotionFade.CubismFadeMotionList
+  MotionInstanceIds: c4f5fdff9af5fdff7ef5fdff62f5fdff46f5fdff2af5fdff0ef5fdfff2f4fdff
+  CubismFadeMotionObjects:
+  - {fileID: 11400000, guid: 8f97b1c39eeb9433386cfc9501e3edc4, type: 2}
+  - {fileID: 11400000, guid: e9e30dd8d52a34a54bbc296e272bff44, type: 2}
+  - {fileID: 11400000, guid: 21e6d01ba55634c4d90f6f4f4398d8a7, type: 2}
+  - {fileID: 11400000, guid: 1bbd9a4b098a04c758c212f72dc48dea, type: 2}
+  - {fileID: 11400000, guid: 1966066e131cc42a083bf22554ca4a60, type: 2}
+  - {fileID: 11400000, guid: 819d4f484113644d5b0a6b9d74e687f6, type: 2}
+  - {fileID: 11400000, guid: 2361ce85f0a1c40e3b3fa208971918e0, type: 2}
+  - {fileID: 11400000, guid: 3c5fa6cc63e6d4d928344e408edf4507, type: 2}

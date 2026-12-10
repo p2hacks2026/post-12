@@ -1,0 +1,13 @@
+# Raw audio recordings (avoid committing large files or personal voice data by mistake)
+recordings/raw/
+*.wav
+*.flac
+*.m4a
+*.mp3
+
+# Local analysis outputs / virtual environments
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store

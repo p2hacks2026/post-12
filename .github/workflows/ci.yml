@@ -1,0 +1,54 @@
+name: Lightweight Guardrail CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  repo-guardrails:
+    name: Secrets, Unity .meta & File Size Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run repository guardrail checks
+        run: python3 .github/scripts/check_repo.py
+
+  backend-python-tests:
+    name: Backend Python Tests (uv)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if backend Python project exists
+        id: check_backend
+        run: |
+          if [ -f "backend/pyproject.toml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "backend/pyproject.toml not found yet; skipping Python tests."
+          fi
+
+      - name: Install uv
+        if: steps.check_backend.outputs.exists == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies and run pytest
+        if: steps.check_backend.outputs.exists == 'true'
+        working-directory: backend
+        run: |
+          uv sync
+          if [ -d "tests" ] || find . -maxdepth 2 -name "test_*.py" | grep -q .; then
+            uv run pytest
+          else
+            echo "No pytest files found yet; skipping pytest."
+          fi
