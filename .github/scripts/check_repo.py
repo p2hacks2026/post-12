@@ -158,12 +158,11 @@ def check_unity_meta(files: list[str]) -> list[str]:
         if expected_meta not in meta_files:
             errors.append(f"[MISSING .META] {expected_meta} (for {target})")
 
-    # Every .meta must have a matching asset file or directory
+    # Every .meta must have a matching tracked/candidate asset file or directory
     for meta in sorted(meta_files):
         target = meta[: -len(".meta")]
-        target_path = REPO_ROOT / target
-        if target not in asset_files and target not in asset_dirs and not target_path.exists():
-            errors.append(f"[ORPHAN .META] {meta} (target missing: {target})")
+        if target not in asset_files and target not in asset_dirs:
+            errors.append(f"[ORPHAN .META] {meta} (target missing from Git: {target})")
 
     return errors
 
