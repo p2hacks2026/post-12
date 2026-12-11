@@ -108,6 +108,8 @@ namespace ANi.EditorTools
             BuildToast(serialized, safeArea, font, panelSprite);
             BuildResult(serialized, safeArea, font, panelSprite);
             BuildEnded(serialized, safeArea, font);
+            BuildInfoPopup(serialized, safeArea, font, panelSprite);
+            BuildSettingsPopup(serialized, safeArea, font, panelSprite);
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             built = true;
@@ -141,27 +143,34 @@ namespace ANi.EditorTools
 
         private static void BuildCornerButtons(SerializedObject hud, RectTransform parent, TMP_FontAsset font, Sprite sprite)
         {
-            const float width = 148f;
-            const float height = 80f;
-            const float gap = 10f;
+            const float buttonSize = 96f;
+            const float iconSize = 54f;
+            const float gap = 16f;
+
+            Sprite settingsIcon = LoadIcon("Assets/UI/Icons/icon_settings.png");
+            Sprite volumeOnIcon = LoadIcon("Assets/UI/Icons/icon_volume_on.png");
+            Sprite volumeOffIcon = LoadIcon("Assets/UI/Icons/icon_volume_off.png");
+            Sprite infoIcon = LoadIcon("Assets/UI/Icons/icon_info.png");
 
             RectTransform group = CreateRect("Corner Buttons", parent);
-            Place(group, Vector2.one, new Vector2(-24f, -24f), new Vector2(width * 3f + gap * 2f, height));
+            Place(group, Vector2.one, new Vector2(-24f, -24f), new Vector2(buttonSize, buttonSize * 3f + gap * 2f));
             CanvasGroup canvasGroup = group.gameObject.AddComponent<CanvasGroup>();
             Set(hud, "cornerGroup", canvasGroup);
 
-            string[] names = { "Adjust Button", "Experience Button", "Info Button" };
-            string[] labels = { "調整", "体験", "情報" };
-            string[] properties = { "adjustButton", "experienceButton", "infoButton" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                // 小さい文字は擬似ボールドだと潰れるので標準の太さにする。
-                Button button = CreateButton(names[i], group, sprite, Paper, labels[i], font, 32f, Ink, FontStyles.Normal);
-                Place(
-                    (RectTransform)button.transform, new Vector2(0f, 0.5f),
-                    new Vector2(i * (width + gap), 0f), new Vector2(width, height));
-                Set(hud, properties[i], button);
-            }
+            Button adjust = CreateIconButton("Adjust Button", group, sprite, Paper, settingsIcon, "調", font, Ink, iconSize, out _);
+            Place((RectTransform)adjust.transform, Vector2.one, new Vector2(0f, 0f), new Vector2(buttonSize, buttonSize));
+            Set(hud, "adjustButton", adjust);
+
+            Button mute = CreateIconButton("Mute Button", group, sprite, Paper, volumeOnIcon, "音", font, Ink, iconSize, out Image muteIcon);
+            Place((RectTransform)mute.transform, Vector2.one, new Vector2(0f, -(buttonSize + gap)), new Vector2(buttonSize, buttonSize));
+            Set(hud, "muteButton", mute);
+            Set(hud, "muteIconImage", muteIcon);
+            Set(hud, "volumeOnSprite", volumeOnIcon);
+            Set(hud, "volumeOffSprite", volumeOffIcon);
+
+            Button info = CreateIconButton("Info Button", group, sprite, Paper, infoIcon, "i", font, Ink, iconSize, out _);
+            Place((RectTransform)info.transform, Vector2.one, new Vector2(0f, -(buttonSize + gap) * 2f), new Vector2(buttonSize, buttonSize));
+            Set(hud, "infoButton", info);
         }
 
         private static void BuildToast(SerializedObject hud, RectTransform parent, TMP_FontAsset font, Sprite sprite)
@@ -232,6 +241,291 @@ namespace ANi.EditorTools
             Set(hud, "endedText", message);
             Set(hud, "restartButton", restartButton);
             Set(hud, "restartHint", hint.gameObject);
+        }
+
+        private static void BuildInfoPopup(SerializedObject hud, RectTransform parent, TMP_FontAsset font, Sprite sprite)
+        {
+            RectTransform overlay = CreateRect("Info Popup", parent);
+            Stretch(overlay);
+            Image dim = overlay.gameObject.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.58f);
+            CanvasGroup group = overlay.gameObject.AddComponent<CanvasGroup>();
+
+            // 背景タップで閉じられる透明ボタン。
+            RectTransform backdrop = CreateRect("Backdrop Button", overlay);
+            Stretch(backdrop);
+            Image backdropHit = backdrop.gameObject.AddComponent<Image>();
+            backdropHit.color = new Color(0f, 0f, 0f, 0f);
+            Button backdropButton = backdrop.gameObject.AddComponent<Button>();
+            backdropButton.targetGraphic = backdropHit;
+            backdropButton.transition = Selectable.Transition.None;
+
+            RectTransform card = CreateRect("Card", overlay);
+            Place(card, Center, Vector2.zero, new Vector2(880f, 980f));
+            AddPanelImage(card, sprite, Paper, raycastTarget: true);
+
+            TMP_Text title = CreateText("Title", card, "ANi について", font, 46f, Ink);
+            title.fontStyle = FontStyles.Bold;
+            Place((RectTransform)title.transform, new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(780f, 68f));
+
+            // 閉じるボタンと絶対に重ならないよう上下の余白を明確に分離し、AutoSizing で見切れを防ぐ。
+            TMP_Text body = CreateText("Body", card, "", font, 28f, Ink);
+            body.alignment = TextAlignmentOptions.TopLeft;
+            body.textWrappingMode = TextWrappingModes.Normal;
+            body.enableAutoSizing = true;
+            body.fontSizeMin = 20f;
+            body.fontSizeMax = 28f;
+            RectTransform bodyRect = (RectTransform)body.transform;
+            bodyRect.anchorMin = new Vector2(0f, 0f);
+            bodyRect.anchorMax = new Vector2(1f, 1f);
+            bodyRect.pivot = new Vector2(0.5f, 0.5f);
+            bodyRect.offsetMin = new Vector2(60f, 184f);
+            bodyRect.offsetMax = new Vector2(-60f, -132f);
+
+            Button closeButton = CreateButton("Close Button", card, sprite, Accent, "閉じる", font, 38f, Color.white);
+            Place((RectTransform)closeButton.transform, BottomCenter, new Vector2(0f, 44f), new Vector2(360f, 100f));
+
+            // 編集中の画面を覆わないよう初期状態は非表示。
+            overlay.gameObject.SetActive(false);
+
+            Set(hud, "infoPopupGroup", group);
+            Set(hud, "infoPopupTitle", title);
+            Set(hud, "infoPopupBody", body);
+            Set(hud, "infoPopupCloseButton", closeButton);
+            Set(hud, "infoPopupBackdropButton", backdropButton);
+        }
+
+        private static void BuildSettingsPopup(SerializedObject hud, RectTransform parent, TMP_FontAsset font, Sprite sprite)
+        {
+            RectTransform overlay = CreateRect("Settings Popup", parent);
+            Stretch(overlay);
+            Image dim = overlay.gameObject.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.58f);
+            CanvasGroup group = overlay.gameObject.AddComponent<CanvasGroup>();
+
+            RectTransform backdrop = CreateRect("Backdrop Button", overlay);
+            Stretch(backdrop);
+            Image backdropHit = backdrop.gameObject.AddComponent<Image>();
+            backdropHit.color = new Color(0f, 0f, 0f, 0f);
+            Button backdropButton = backdrop.gameObject.AddComponent<Button>();
+            backdropButton.targetGraphic = backdropHit;
+            backdropButton.transition = Selectable.Transition.None;
+
+            RectTransform card = CreateRect("Card", overlay);
+            Place(card, Center, Vector2.zero, new Vector2(920f, 1380f));
+            AddPanelImage(card, sprite, Paper, raycastTarget: true);
+
+            TMP_Text title = CreateText("Title", card, "マイク・スピーカー・反応の調整", font, 40f, Ink);
+            title.fontStyle = FontStyles.Bold;
+            Place((RectTransform)title.transform, new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(840f, 56f));
+
+            // リアルタイム入力メーター
+            TMP_Text meterText = CreateText("Meter Label", card, "現在の入力: RMS 0.000 (-140 dBFS)", font, 24f, Ink);
+            meterText.alignment = TextAlignmentOptions.MidlineLeft;
+            Place((RectTransform)meterText.transform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(800f, 36f));
+
+            RectTransform meterBg = CreateRect("Meter BG", card);
+            Place(meterBg, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(800f, 24f));
+            AddPanelImage(meterBg, sprite, new Color(0.84f, 0.84f, 0.88f, 1f), raycastTarget: false);
+
+            RectTransform meterFillRect = CreateRect("Meter Fill", meterBg);
+            Stretch(meterFillRect);
+            Image meterFill = meterFillRect.gameObject.AddComponent<Image>();
+            meterFill.sprite = sprite;
+            meterFill.type = Image.Type.Filled;
+            meterFill.fillMethod = Image.FillMethod.Horizontal;
+            meterFill.fillAmount = 0f;
+            meterFill.color = Accent;
+            meterFill.raycastTarget = false;
+
+            // マイク入力 / スピーカー出力 セレクタ
+            CreateDeviceSelector(
+                "Mic Selector", card, font, sprite, -184f,
+                "マイク入力", "OS 既定（自動）",
+                out Button micPrev, out Button micNext, out TMP_Text micText);
+            CreateDeviceSelector(
+                "Output Selector", card, font, sprite, -310f,
+                "スピーカー出力", "自動（イヤホン優先）",
+                out Button outPrev, out Button outNext, out TMP_Text outText);
+
+            // スライダー 4 項目
+            Slider vadSlider = CreateLabeledSlider(
+                "VAD Threshold", card, font, sprite, -444f,
+                "発声検知の感度（小さいほど反応しやすい）", 0.005f, 0.150f, 0.015f, out TMP_Text vadVal);
+            Slider secSlider = CreateLabeledSlider(
+                "Scream Duration", card, font, sprite, -598f,
+                "クリアまでの必要時間（普通の声基準）", 1.0f, 6.0f, 3.0f, out TMP_Text secVal);
+            Slider loudSlider = CreateLabeledSlider(
+                "Loud RMS", card, font, sprite, -752f,
+                "強い叫びの基準（小さいほど全力扱いしやすい）", 0.05f, 0.45f, 0.25f, out TMP_Text loudVal);
+            Slider guardSlider = CreateLabeledSlider(
+                "BargeIn Guard", card, font, sprite, -906f,
+                "再生中の誤反応ガード（スピーカー時は上げる）", 1.0f, 8.0f, 3.0f, out TMP_Text guardVal);
+
+            // デフォルト値決定用の現在値サマリー
+            TMP_Text summary = CreateText("Summary", card, "現在値: start=0.015 / sec=3.0 / ceil=0.25 / guard=3.0x", font, 23f, new Color(0.35f, 0.35f, 0.4f, 1f));
+            summary.enableAutoSizing = true;
+            summary.fontSizeMin = 18f;
+            summary.fontSizeMax = 24f;
+            Place((RectTransform)summary.transform, new Vector2(0.5f, 1f), new Vector2(0f, -1080f), new Vector2(840f, 44f));
+
+            Button resetBtn = CreateButton("Reset Button", card, sprite, new Color(0.90f, 0.90f, 0.93f, 1f), "初期値に戻す", font, 32f, Ink);
+            Place((RectTransform)resetBtn.transform, BottomCenter, new Vector2(-190f, 44f), new Vector2(340f, 94f));
+
+            Button closeBtn = CreateButton("Close Button", card, sprite, Accent, "閉じる", font, 36f, Color.white);
+            Place((RectTransform)closeBtn.transform, BottomCenter, new Vector2(190f, 44f), new Vector2(340f, 94f));
+
+            overlay.gameObject.SetActive(false);
+
+            Set(hud, "settingsPopupGroup", group);
+            Set(hud, "settingsPopupCloseButton", closeBtn);
+            Set(hud, "settingsPopupBackdropButton", backdropButton);
+            Set(hud, "settingsResetButton", resetBtn);
+            Set(hud, "settingsMeterFill", meterFill);
+            Set(hud, "settingsMeterText", meterText);
+            Set(hud, "micPrevButton", micPrev);
+            Set(hud, "micNextButton", micNext);
+            Set(hud, "micDeviceText", micText);
+            Set(hud, "outputPrevButton", outPrev);
+            Set(hud, "outputNextButton", outNext);
+            Set(hud, "outputDeviceText", outText);
+            Set(hud, "vadThresholdSlider", vadSlider);
+            Set(hud, "vadThresholdValueText", vadVal);
+            Set(hud, "screamDurationSlider", secSlider);
+            Set(hud, "screamDurationValueText", secVal);
+            Set(hud, "loudRmsSlider", loudSlider);
+            Set(hud, "loudRmsValueText", loudVal);
+            Set(hud, "bargeInGuardSlider", guardSlider);
+            Set(hud, "bargeInGuardValueText", guardVal);
+            Set(hud, "settingsSummaryText", summary);
+        }
+
+        private static void CreateDeviceSelector(
+            string name, RectTransform parent, TMP_FontAsset font, Sprite sprite, float topY,
+            string title, string initialValue, out Button prevBtn, out Button nextBtn, out TMP_Text valueText)
+        {
+            RectTransform row = CreateRect(name, parent);
+            Place(row, new Vector2(0.5f, 1f), new Vector2(0f, topY), new Vector2(800f, 114f));
+
+            TMP_Text label = CreateText("Label", row, title, font, 25f, Ink);
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            Place((RectTransform)label.transform, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(800f, 38f));
+
+            Color btnBg = new Color(0.90f, 0.90f, 0.93f, 1f);
+            prevBtn = CreateButton("Prev", row, sprite, btnBg, "<", font, 34f, Ink);
+            Place((RectTransform)prevBtn.transform, new Vector2(0f, 1f), new Vector2(0f, -44f), new Vector2(88f, 64f));
+
+            RectTransform box = CreateRect("Value Box", row);
+            Place(box, new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(600f, 64f));
+            AddPanelImage(box, sprite, new Color(0.94f, 0.94f, 0.96f, 1f), raycastTarget: false);
+
+            valueText = CreateText("Value", box, initialValue, font, 25f, Ink);
+            valueText.enableAutoSizing = true;
+            valueText.fontSizeMin = 18f;
+            valueText.fontSizeMax = 25f;
+            Stretch((RectTransform)valueText.transform, new Vector2(12f, 4f));
+
+            nextBtn = CreateButton("Next", row, sprite, btnBg, ">", font, 34f, Ink);
+            Place((RectTransform)nextBtn.transform, new Vector2(1f, 1f), new Vector2(0f, -44f), new Vector2(88f, 64f));
+        }
+
+        private static Slider CreateLabeledSlider(
+            string name, RectTransform parent, TMP_FontAsset font, Sprite sprite, float topY,
+            string title, float min, float max, float initial, out TMP_Text valueText)
+        {
+            RectTransform row = CreateRect(name, parent);
+            Place(row, new Vector2(0.5f, 1f), new Vector2(0f, topY), new Vector2(780f, 144f));
+
+            TMP_Text label = CreateText("Label", row, title, font, 26f, Ink);
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            Place((RectTransform)label.transform, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(620f, 44f));
+
+            valueText = CreateText("Value", row, initial.ToString("F2"), font, 28f, Accent);
+            valueText.fontStyle = FontStyles.Bold;
+            valueText.alignment = TextAlignmentOptions.MidlineRight;
+            Place((RectTransform)valueText.transform, new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(150f, 44f));
+
+            // Unity UI Slider
+            RectTransform sliderRect = CreateRect("Slider", row);
+            Place(sliderRect, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(780f, 64f));
+
+            RectTransform bg = CreateRect("Background", sliderRect);
+            bg.anchorMin = new Vector2(0f, 0.35f);
+            bg.anchorMax = new Vector2(1f, 0.65f);
+            bg.offsetMin = Vector2.zero;
+            bg.offsetMax = Vector2.zero;
+            AddPanelImage(bg, sprite, new Color(0.84f, 0.84f, 0.88f, 1f), raycastTarget: false);
+
+            RectTransform fillArea = CreateRect("Fill Area", sliderRect);
+            fillArea.anchorMin = new Vector2(0f, 0.35f);
+            fillArea.anchorMax = new Vector2(1f, 0.65f);
+            fillArea.offsetMin = new Vector2(16f, 0f);
+            fillArea.offsetMax = new Vector2(-16f, 0f);
+
+            RectTransform fill = CreateRect("Fill", fillArea);
+            Stretch(fill);
+            Image fillImage = AddPanelImage(fill, sprite, Accent, raycastTarget: false);
+
+            RectTransform handleArea = CreateRect("Handle Slide Area", sliderRect);
+            handleArea.anchorMin = Vector2.zero;
+            handleArea.anchorMax = Vector2.one;
+            handleArea.offsetMin = new Vector2(24f, 0f);
+            handleArea.offsetMax = new Vector2(-24f, 0f);
+
+            RectTransform handle = CreateRect("Handle", handleArea);
+            handle.sizeDelta = new Vector2(52f, 52f);
+            Image handleImage = AddPanelImage(handle, sprite, Color.white, raycastTarget: true);
+            handleImage.color = new Color(0.98f, 0.98f, 1f, 1f);
+
+            Slider slider = sliderRect.gameObject.AddComponent<Slider>();
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.value = initial;
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImage;
+            slider.direction = Slider.Direction.LeftToRight;
+            return slider;
+        }
+
+        private static Sprite LoadIcon(string assetPath)
+        {
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+            if (sprite == null)
+            {
+                Debug.LogWarning(LogPrefix + $"アイコン Sprite が見つかりません: {assetPath}");
+            }
+            return sprite;
+        }
+
+        private static Button CreateIconButton(
+            string name, Transform parent, Sprite bgSprite, Color background,
+            Sprite iconSprite, string fallbackLabel, TMP_FontAsset font, Color iconColor, float iconSize, out Image iconImage)
+        {
+            RectTransform rect = CreateRect(name, parent);
+            Image bg = AddPanelImage(rect, bgSprite, background, raycastTarget: true);
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = bg;
+
+            if (iconSprite != null)
+            {
+                RectTransform iconRect = CreateRect("Icon", rect);
+                Place(iconRect, Center, Vector2.zero, new Vector2(iconSize, iconSize));
+                iconImage = iconRect.gameObject.AddComponent<Image>();
+                iconImage.sprite = iconSprite;
+                iconImage.preserveAspect = true;
+                iconImage.color = iconColor;
+                iconImage.raycastTarget = false;
+            }
+            else
+            {
+                iconImage = null;
+                TMP_Text text = CreateText("Label", rect, fallbackLabel, font, 34f, iconColor);
+                Stretch((RectTransform)text.transform);
+            }
+
+            return button;
         }
 
         // ---- 部品 ----

@@ -22,6 +22,12 @@ namespace ANi.Session
     public sealed class ANiSessionController : MonoBehaviour
     {
         private const string LogPrefix = "[ANi][Session] ";
+        private const string PrefVadStart = "ANi.Settings.VadStartRms";
+        private const string PrefScreamSeconds = "ANi.Settings.ScreamSeconds";
+        private const string PrefLoudRms = "ANi.Settings.LoudRms";
+        private const string PrefGuardMultiplier = "ANi.Settings.GuardMultiplier";
+        private const string PrefMicDevice = "ANi.Settings.MicDevice";
+        private const string PrefOutputMode = "ANi.Settings.OutputMode";
 
         /// <summary>1 フレームで進める時間の上限。アプリ復帰直後などに状態が一気に飛ぶのを防ぐ。</summary>
         private const float MaxDeltaTime = 0.1f;
@@ -57,6 +63,19 @@ namespace ANi.Session
         [Tooltip("終了画面をタップすると最初（INTRO）からやり直せるようにする。OFF なら終了画面のまま待機します。")]
         [SerializeField] private bool allowRestartFromEnded = true;
 
+        [Header("情報ポップアップ（クレジット・プライバシー）")]
+        [SerializeField] private string infoPopupTitle = "ANi について";
+
+        [SerializeField, TextArea(4, 10)] private string infoPopupBody =
+            "物理的な消音デバイスと妹アバターを組み合わせた、新しい発声体験アプリです。\n"
+            + "声の大きさや長さに合わせて妹がリアルタイムに反応します。\n\n"
+            + "【クレジット】\n"
+            + "・音声：COEIROINK:リリンちゃん\n"
+            + "・アバター：Live2D Cubism SDK（仮モデル：桃瀬ひより）\n\n"
+            + "【プライバシーについて】\n"
+            + "マイクから取得した音声は、演出のため端末内でのみリアルタイム処理されます。"
+            + "外部サーバーへの送信・保存は一切行いません。";
+
         [Header("その他")]
         [Tooltip("有効化と同時にセッションを始める。")]
         [SerializeField] private bool autoStart = true;
@@ -76,6 +95,11 @@ namespace ANi.Session
         private ImpactStage _shownStage = ImpactStage.None;
         private bool _hasVoiceOverride;
         private float _voiceOverrideRms;
+        private float _defaultVadStartRms;
+        private float _defaultScreamSeconds;
+        private float _defaultLoudRms;
+        private float _defaultGuardMultiplier;
+        private AudioOutputMode _outputMode = AudioOutputMode.AutoPreferHeadphones;
 
         /// <summary>現在の状態。</summary>
         public SessionState State => _machine != null ? _machine.State : SessionState.Intro;
@@ -118,7 +142,11 @@ namespace ANi.Session
                 voice.ResetOrder();
             }
 
-            if (hud != null) hud.ResetAll();
+            if (hud != null)
+            {
+                hud.ResetAll();
+                hud.SetMuted(voice != null && voice.IsMuted);
+            }
             if (stage != null) stage.HideImmediate();
             ResetEffects();
 
@@ -157,6 +185,8 @@ namespace ANi.Session
         private void Awake()
         {
             ResolveReferences();
+            CaptureDefaultTuning();
+            LoadSavedTuning();
             EnsureMachine();
         }
 
@@ -168,6 +198,10 @@ namespace ANi.Session
                 hud.EndClicked += EndSession;
                 hud.RestartClicked += OnRestartClicked;
                 hud.CornerButtonClicked += OnCornerButtonClicked;
+                hud.SettingsChanged += OnSettingsChanged;
+                hud.SettingsResetClicked += OnSettingsResetClicked;
+                hud.MicDeviceStepClicked += OnMicDeviceStepClicked;
+                hud.OutputModeStepClicked += OnOutputModeStepClicked;
             }
 
             if (voice != null) voice.SubtitleChanged += OnSubtitleChanged;
@@ -181,6 +215,10 @@ namespace ANi.Session
                 hud.EndClicked -= EndSession;
                 hud.RestartClicked -= OnRestartClicked;
                 hud.CornerButtonClicked -= OnCornerButtonClicked;
+                hud.SettingsChanged -= OnSettingsChanged;
+                hud.SettingsResetClicked -= OnSettingsResetClicked;
+                hud.MicDeviceStepClicked -= OnMicDeviceStepClicked;
+                hud.OutputModeStepClicked -= OnOutputModeStepClicked;
             }
 
             if (voice != null) voice.SubtitleChanged -= OnSubtitleChanged;
@@ -196,6 +234,19 @@ namespace ANi.Session
         private void Update()
         {
             if (!_started) return;
+
+            // ポップアップ表示中はセッション進行・発声遷移を一時停止する。
+            if (hud != null && hud.IsModalOpen)
+            {
+                if (hud.IsSettingsPopupOpen)
+                {
+                    bool running = analyzer != null && analyzer.Source != null && analyzer.Source.Status == MicrophoneStatus.Running;
+                    float rms = analyzer != null ? analyzer.Rms : 0f;
+                    float dbfs = analyzer != null ? analyzer.Dbfs : -140f;
+                    hud.UpdateSettingsMeter(rms, dbfs, running);
+                }
+                return;
+            }
 
             float deltaTime = Mathf.Min(Time.unscaledDeltaTime, MaxDeltaTime);
             _machine.Tick(BuildInput(deltaTime));
@@ -476,19 +527,183 @@ namespace ANi.Session
 
         private void OnCornerButtonClicked(CornerButton button)
         {
-            if (!showPlaceholderToasts || hud == null) return;
+            if (hud == null) return;
 
             switch (button)
             {
-                case CornerButton.Adjust:
-                    hud.ShowToast(DescribeMicrophone());
-                    break;
-                case CornerButton.Experience:
-                    hud.ShowToast("体験モードは準備中です。");
+                case CornerButton.Mute:
+                    if (voice != null)
+                    {
+                        bool muted = voice.ToggleMute();
+                        hud.SetMuted(muted);
+                        hud.ShowToast(muted ? "音声をミュートにしました" : "音声ミュートを解除しました", 1.5f);
+                    }
                     break;
                 case CornerButton.Info:
-                    hud.ShowToast("声の強さと長さに、妹が反応します。\n思いきり声を出してみてください。", 3.5f);
+                    hud.ShowInfoPopup(infoPopupTitle, infoPopupBody);
                     break;
+                case CornerButton.Adjust:
+                    float vadStart = analyzer != null ? analyzer.Vad.startThresholdRms : _defaultVadStartRms;
+                    hud.ShowSettingsPopup(
+                        vadStart,
+                        settings.secondsToFullAtFloor,
+                        settings.intensityCeilingRms,
+                        settings.bargeInPlaybackThresholdMultiplier);
+                    RefreshAudioDeviceLabels();
+                    break;
+                case CornerButton.Experience:
+                    if (showPlaceholderToasts) hud.ShowToast("体験モードは準備中です。");
+                    break;
+            }
+        }
+
+        private void CaptureDefaultTuning()
+        {
+            _defaultVadStartRms = analyzer != null ? analyzer.Vad.startThresholdRms : 0.015f;
+            _defaultScreamSeconds = settings != null ? settings.secondsToFullAtFloor : 3.0f;
+            _defaultLoudRms = settings != null ? settings.intensityCeilingRms : 0.25f;
+            _defaultGuardMultiplier = settings != null ? settings.bargeInPlaybackThresholdMultiplier : 3.0f;
+        }
+
+        private void LoadSavedTuning()
+        {
+            if (PlayerPrefs.HasKey(PrefVadStart))
+            {
+                float vad = PlayerPrefs.GetFloat(PrefVadStart, _defaultVadStartRms);
+                float sec = PlayerPrefs.GetFloat(PrefScreamSeconds, _defaultScreamSeconds);
+                float loud = PlayerPrefs.GetFloat(PrefLoudRms, _defaultLoudRms);
+                float guard = PlayerPrefs.GetFloat(PrefGuardMultiplier, _defaultGuardMultiplier);
+                ApplyTuning(vad, sec, loud, guard, save: false);
+            }
+
+            if (PlayerPrefs.HasKey(PrefMicDevice))
+            {
+                string savedMic = PlayerPrefs.GetString(PrefMicDevice, "");
+                MicrophoneInput mic = analyzer != null ? analyzer.GetComponent<MicrophoneInput>() : null;
+                if (mic != null) mic.SetPreferredDevice(savedMic);
+            }
+
+            if (PlayerPrefs.HasKey(PrefOutputMode))
+            {
+                int savedMode = PlayerPrefs.GetInt(PrefOutputMode, 0);
+                _outputMode = savedMode == (int)AudioOutputMode.ForceSpeaker
+                    ? AudioOutputMode.ForceSpeaker
+                    : AudioOutputMode.AutoPreferHeadphones;
+                AudioRouteController.ApplyOutputMode(_outputMode);
+            }
+        }
+
+        private void OnSettingsChanged(float vadStartRms, float screamSeconds, float loudRms, float guardMultiplier)
+        {
+            ApplyTuning(vadStartRms, screamSeconds, loudRms, guardMultiplier, save: true);
+        }
+
+        private void OnSettingsResetClicked()
+        {
+            ApplyTuning(_defaultVadStartRms, _defaultScreamSeconds, _defaultLoudRms, _defaultGuardMultiplier, save: false);
+            PlayerPrefs.DeleteKey(PrefVadStart);
+            PlayerPrefs.DeleteKey(PrefScreamSeconds);
+            PlayerPrefs.DeleteKey(PrefLoudRms);
+            PlayerPrefs.DeleteKey(PrefGuardMultiplier);
+            PlayerPrefs.DeleteKey(PrefMicDevice);
+            PlayerPrefs.DeleteKey(PrefOutputMode);
+            PlayerPrefs.Save();
+
+            MicrophoneInput mic = analyzer != null ? analyzer.GetComponent<MicrophoneInput>() : null;
+            if (mic != null) mic.SetPreferredDevice("");
+            _outputMode = AudioOutputMode.AutoPreferHeadphones;
+            AudioRouteController.ApplyOutputMode(_outputMode);
+
+            if (hud != null)
+            {
+                hud.SyncSettingsValues(_defaultVadStartRms, _defaultScreamSeconds, _defaultLoudRms, _defaultGuardMultiplier);
+                RefreshAudioDeviceLabels();
+                hud.ShowToast("設定を初期値に戻しました", 1.5f);
+            }
+        }
+
+        private void OnMicDeviceStepClicked(int delta)
+        {
+            MicrophoneInput mic = analyzer != null ? analyzer.GetComponent<MicrophoneInput>() : null;
+            if (mic == null) return;
+
+            string[] devices = Microphone.devices ?? Array.Empty<string>();
+            // 先頭に ""（OS 既定）を置いた一覧を巡回する。
+            int total = devices.Length + 1;
+            int currentIndex = 0;
+            if (!string.IsNullOrEmpty(mic.PreferredDevice))
+            {
+                int found = Array.IndexOf(devices, mic.PreferredDevice);
+                if (found >= 0) currentIndex = found + 1;
+            }
+
+            int nextIndex = ((currentIndex + delta) % total + total) % total;
+            string nextDevice = nextIndex == 0 ? "" : devices[nextIndex - 1];
+            mic.SetPreferredDevice(nextDevice);
+            PlayerPrefs.SetString(PrefMicDevice, nextDevice);
+            PlayerPrefs.Save();
+            RefreshAudioDeviceLabels();
+        }
+
+        private void OnOutputModeStepClicked(int delta)
+        {
+            _outputMode = _outputMode == AudioOutputMode.AutoPreferHeadphones
+                ? AudioOutputMode.ForceSpeaker
+                : AudioOutputMode.AutoPreferHeadphones;
+            AudioRouteController.ApplyOutputMode(_outputMode);
+            PlayerPrefs.SetInt(PrefOutputMode, (int)_outputMode);
+            PlayerPrefs.Save();
+            RefreshAudioDeviceLabels();
+        }
+
+        private void RefreshAudioDeviceLabels()
+        {
+            if (hud == null) return;
+
+            MicrophoneInput mic = analyzer != null ? analyzer.GetComponent<MicrophoneInput>() : null;
+            string micLabel = "OS 既定（自動）";
+            if (mic != null && !string.IsNullOrEmpty(mic.PreferredDevice))
+            {
+                micLabel = mic.PreferredDevice;
+            }
+            else if (Microphone.devices != null && Microphone.devices.Length > 0)
+            {
+                micLabel = $"OS 既定（{Microphone.devices[0]}）";
+            }
+
+            string outLabel = AudioRouteController.GetCurrentOutputLabel(_outputMode);
+            hud.SetAudioDeviceLabels(micLabel, outLabel);
+        }
+
+        private void ApplyTuning(float vadStartRms, float screamSeconds, float loudRms, float guardMultiplier, bool save)
+        {
+            vadStartRms = Mathf.Clamp(vadStartRms, 0.003f, 0.2f);
+            screamSeconds = Mathf.Clamp(screamSeconds, 0.8f, 8.0f);
+            loudRms = Mathf.Clamp(loudRms, Mathf.Max(vadStartRms + 0.02f, 0.05f), 0.5f);
+            guardMultiplier = Mathf.Clamp(guardMultiplier, 1.0f, 10.0f);
+
+            if (analyzer != null)
+            {
+                analyzer.SetVadThresholds(vadStartRms, vadStartRms * 0.67f);
+            }
+
+            if (settings != null)
+            {
+                settings.intensityFloorRms = vadStartRms;
+                settings.intensityCeilingRms = loudRms;
+                settings.secondsToFullAtFloor = screamSeconds;
+                settings.secondsToFullAtCeiling = Mathf.Max(0.5f, screamSeconds * 0.4f);
+                settings.bargeInPlaybackThresholdMultiplier = guardMultiplier;
+                settings.Sanitize();
+            }
+
+            if (save)
+            {
+                PlayerPrefs.SetFloat(PrefVadStart, vadStartRms);
+                PlayerPrefs.SetFloat(PrefScreamSeconds, screamSeconds);
+                PlayerPrefs.SetFloat(PrefLoudRms, loudRms);
+                PlayerPrefs.SetFloat(PrefGuardMultiplier, guardMultiplier);
+                PlayerPrefs.Save();
             }
         }
 

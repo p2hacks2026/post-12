@@ -94,6 +94,9 @@ namespace ANi.Audio
         /// <summary>使用中のデバイス名（既定デバイスの場合は空文字）。</summary>
         public string DeviceName => _device ?? "";
 
+        /// <summary>希望する入力デバイス名（空文字で OS 既定）。</summary>
+        public string PreferredDevice => preferredDevice ?? "";
+
         /// <summary>
         /// 実際のサンプルレート (Hz)。要求値と異なることがあるので、周波数計算には必ずこの値を使う。
         /// </summary>
@@ -156,6 +159,22 @@ namespace ANi.Audio
             if (_isStarting) return;
             if (Status == MicrophoneStatus.Starting || Status == MicrophoneStatus.Running) return;
             BeginStart();
+        }
+
+        /// <summary>使用するマイクを実行中に切り替える（空文字または null で OS 既定）。</summary>
+        public void SetPreferredDevice(string deviceName)
+        {
+            string normalized = deviceName ?? "";
+            if (string.Equals(preferredDevice ?? "", normalized, StringComparison.Ordinal)) return;
+
+            preferredDevice = normalized;
+            if (!isActiveAndEnabled) return;
+
+            if (Status == MicrophoneStatus.Starting || Status == MicrophoneStatus.Running
+                || Status == MicrophoneStatus.NoDevice || Status == MicrophoneStatus.Error)
+            {
+                OpenDevice();
+            }
         }
 
         /// <summary>取得を止めてマイクを解放する。</summary>
