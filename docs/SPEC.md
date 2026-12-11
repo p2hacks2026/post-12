@@ -148,17 +148,26 @@ filename,session_id,speaker_id,condition,mic_position,voice_type,device_name,sam
 ### 4.1 既存の技術制約・活用可能な資産
 - **環境**: Unity `6000.3.27f1`（URP `17.3.0`, Input System `1.20.1`, TextMeshPro / uGUI, Live2D Cubism 5）
 - **メインシーン**: `frontend/Assets/Scenes/main.unity`
+- **キャラクター差し替え前提（重要）**:
+  - 現在は仮モデルとして `hiyori_free_t08`（Live2D）が配置されているが、**後日チームメンバー制作のオリジナル妹キャラクターへ差し替える前提**で設計する。
+  - 表情は `normal` / `smile` に加え、メンバー制作の **`surprised`（驚き）・`cry`（泣き）の `.exp3` アセット** を後から Inspector で紐づけられる設計にする（未設定時は Live2D パラメータ制御でフォールバック）。
+  - オリジナルモデルでは**髪や服の物理揺れが動かない可能性**があるため、強風・被弾の演出は髪揺れに依存せず、**「表情変化＋モデル全体の傾き・小刻みな揺れ（Transform 制御可）＋画面エフェクト（風圧ライン・カメラ微小シェイク）」** で成立させること。
+  - **画角（バストアップ構図）**：下半身は映さず、**証明写真のように上半身・顔が大きく見える近さ**で表示する（モデル差し替え時に位置・スケール・カメラズームを Inspector で容易に再調整できるようにする）。
+- **音声（リリンちゃんボイス）の扱い**:
+  - TestFlight / オフライン実機動作を前提とし、外部 TTS サーバーは使わず **事前書き出し音声（`.wav` / `.ogg`）をアプリ内（`AudioClip`）に同梱して再生**する方式とする。
+  - 音声ファイルはまだ未作成のため、**Inspector（例：`tauntClips[]`, `cryClips[]`, `resultClips[]`）から後から差し込めるスロット**を用意し、未設定（空）の状態でも字幕＋タイマーで全演出フローが完走するようにする。
 - **既存スクリプト（`frontend/Assets/Scripts/`）**:
+  - `ANi/Audio/MicrophoneInput.cs` & `VoiceAnalyzer.cs`（Issue #2 実装済み）：リアルタイム音量・VAD・発声秒数の入力元。
   - `Live2DExpressionController.cs`：`Exp3s`（`normal`, `smile`）による表情切替＆目パチ競合回避実装済み（公開メソッド `ChangeExpressionon(string)` のタイポは既存互換のため維持）。
   - `ViewSubtitlePanel.cs`：`Show(string text)` で画面下部に字幕表示可能（ANi の台詞表示に流用可能）。
   - `ResponsiveCamera.cs`：縦持ちスマホ（基準 `1080x2340`）対応済み。
   - `LLMController.cs` / `SpeechController.cs` / `AsrApiController.cs`：既存チャット用。ANi モード時は API キー無しでエラーを出さず無効化できる状態にする。
-- **Live2D モデル（`hiyori_free_t08`）の実在主要パラメータ ID**（`hiyori_free_t08.cdi3.json` 確認済み）：
+- **仮モデル（`hiyori_free_t08`）の実在主要パラメータ ID**（`hiyori_free_t08.cdi3.json` 確認済み）：
   - 顔：`ParamAngleX`, `ParamAngleY`, `ParamAngleZ`, `ParamCheek`
   - 目：`ParamEyeLOpen`, `ParamEyeROpen`, `ParamEyeLSmile`, `ParamEyeRSmile`, `ParamEyeBallX`, `ParamEyeBallY`
   - 眉・口：`ParamBrowLForm`, `ParamBrowRForm`, `ParamMouthForm`, `ParamMouthOpenY`
   - 体・腕：`ParamBodyAngleX`, `ParamBodyAngleY`, `ParamBodyAngleZ`, `ParamBreath`, `ParamArmLA`, `ParamArmRA`
-  - **Cubism 制約**：スクリプトから `CubismModel.Parameters` を動的上書きする場合は、`CubismExpressionController`（順序300）／`CubismEyeBlinkController`（順序400）に打ち消されないタイミング（`LateUpdate` または適切な `ICubismUpdatable`）で適用すること。
+  - **Cubism 制約**：スクリプトから `CubismModel.Parameters` を動的上書きする場合は、`CubismExpressionController`（順序300）／`CubismEyeBlinkController`（順序400）に打ち消されないタイミング（`LateUpdate` または適切な `ICubismUpdatable`）で適用すること。また、差し替え後のモデルで一部パラメータが存在しない場合も null 安全にフォールバックすること。
 
 ### 4.2 フロントエンド作業タスク一覧（What & Acceptance Criteria）
 
@@ -166,22 +175,37 @@ filename,session_id,speaker_id,condition,mic_position,voice_type,device_name,sam
 
 #### 【P0：必須・実機デモ】
 
-- **`FE-P0-1`: リアルタイムマイク入力（PCM 取得）**
+- **`FE-P0-1`: リアルタイムマイク入力（PCM 取得）** ✅ *完了（Issue #2）*
   - **要求**: マイクから最新フレームの PCM `float[]` をリアルタイム取得できるようにする。iOS（`NSMicrophoneUsageDescription`）/ Android（`RECORD_AUDIO`）権限設定を含む。
   - **例外時の期待動作**: マイク未接続・権限拒否時にクラッシュせず、明確なログまたは状態通知を出す。
   - **合格条件**: Unity Editor（Mac）で発声すると毎フレーム非ゼロの PCM が低遅延で取得でき、毎フレームの不要な配列確保（GC スパイク）が起きない。
 
-- **`FE-P0-2`: 基本音量・発声継続時間解析**
+- **`FE-P0-2`: 基本音量・発声継続時間解析** ✅ *完了（Issue #2）*
   - **要求**: 3.1 節定義の `RMS`, `Peak`, `dBFS`, `ClippingRate`, 音量変化率、およびヒステリシス付き VAD と連続発声秒数を毎フレーム算出する。
   - **合格条件**: 無音・小声・叫び声で値が妥当に推移し、短時間のノイズで発声判定がバタつかない。
 
-- **`FE-P0-3`: 妹アバターのリアルタイム反応（状態遷移・表情・台詞）**
-  - **要求**: 発声強度・継続時間に基づき `IDLE` / `LISTENING` / `REACTING` / `CONTINUOUS_REACTION` / `RESPONDING` の 5 状態を遷移（ヒステリシス・デバウンス付き）し、表情切替と労い・励まし台詞の表示を行う。
-  - **合格条件**: 無音→小声→大声→長い叫び→発声終了の操作でチャタリングなく状態遷移し、表情と字幕が切り替わる。
+- **`FE-P0-3`: 妹アバターのリアルタイム反応 ＆ 一連のセッション演出（6 状態＋内部達成度）**
+  - **要求**: 起動からリザルトまでを 1 シーン（部屋背景維持）のまま、以下の 6 状態と**画面非表示の内部達成度（`progress: 0.0〜1.0`）**で進行させる：
+    1. **`INTRO`（起動・登場）**：背景のみ表示 → 約 0.2s 後にバストアップ構図の妹アバターが下部中央基点で `Scale 0.5 → 1.0`（`EaseOutBack`）＋フェードイン（`Opacity 0 → 1`）で登場。登場途中（約 0.15〜0.3s 後）から出迎え・煽り音声を開始可能にする。
+    2. **`TAUNT`（出迎え・煽り・発声待機）**：煽り表情（`smile` 等）・字幕・リリンちゃんボイス（未設定時は字幕のみ）を再生し、右上に操作ボタン枠（調整 / 体験 / 情報）を表示。**この状態でもマイク監視を継続し、発声検知で煽り音声を即停止して `IMPACT` へ割り込み遷移（Audio Barge-in）** する。スピーカー再生時の誤反応を防ぐため、音声再生中は割り込み用の閾値補正を Inspector で調整可能にする。
+    3. **`IMPACT`（叫び検知・段階リアクション＆内部達成度）**：右上ボタンをフェードアウト、煽り字幕を非表示にし、発声している間「**発声強度 × 継続時間**」で内部達成度 `progress`（`0.0 → 1.0`、UI 非表示）を加算する。**過度な大声は必須にせず、普通の声でも 2〜3 秒で 1.0 に達する（大きい声ならより速く達する）** ように係数・必要時間を Inspector で調整可能にする。
+       - 段階変化：`progress` 序盤は **驚き（`surprised`）**＋軽い揺れ、中盤〜後半は **強風しかめっ面**＋音量連動の身体の傾き・小刻みな揺れ・簡易風圧エフェクト（集中線/風ライン＋カメラ微小シェイク）。
+       - 発声終了後の猶予（初期値 1.0〜1.5s、Inspector 調整可）を経て再発声が無い場合：`progress >= 1.0`（または達成閾値以上）なら `CRY` へ移行。ごく短い発声で未達の場合は `TAUNT` に戻って再挑戦できる（`progress` は緩やかに減衰または保持して再発声で加算継続）。
+    4. **`CRY`（発声終了・泣き演出）**：風圧エフェクトと揺れが収まり、**泣き顔（`cry`）** へ変化し、泣き/悔しがりボイス＆字幕を再生。**この状態からマイク発声判定を停止**し、再生音声による再トリガー（ループ）を防ぐ。
+    5. **`RESULT`（決着・`Good!` 演出）**：泣き演出のあと、画面右外から `Good!` が `EaseOut`＋フェードインでスライドイン。続いて時間差（Stagger）で **「もう一度」「終了」の 2 ボタンが Spring アニメーションで出現**し、右上ボタンも再表示する。
+       - 「もう一度」：`progress` をリセットし、マイク判定を再開して `TAUNT`（または `INTRO`）へ戻る。
+       - 「終了」：`ENDED` へ遷移。
+    6. **`ENDED`（終了待機）**：マイク入力を完全停止し、終了メッセージを表示して待機する（**iOS / TestFlight 準拠のため `Application.Quit()` による強制終了はしない**）。
+  - **例外時の期待動作**: 音声 `AudioClip` 未設定時、`surprised` / `cry` の `.exp3` 未設定時、またはモデル差し替えで一部 Live2D パラメータが無い場合でもエラーを出さず、字幕・タイマー・パラメータフォールバック・Transform 演出・エフェクトで完走する。
+  - **合格条件**:
+    - 起動 → 登場 → 煽り（途中で声を出して割り込み停止）→ 段階リアクション（驚き → 強風しかめっ面、声量で揺れ・エフェクト変化）→ 泣き → `Good!` スライドイン → Spring ボタン（「もう一度」「終了」）の一連の流れが 1 シーン上で途切れず動作する。
+    - 普通の声量でも 2〜3 秒発声すれば無理なく完走でき、ごく短い雑音や単発音だけでは即クリアにならない。
+    - `CRY` / `RESULT` / `ENDED` 中に音声や雑音で `IMPACT` へ誤遷移しない。
+    - キャラはバストアップ構図で表示され、後からモデル・`.exp3`・音声ファイルを差し替えられる。
 
 - **`FE-P0-4`: ANi モード起動構成 ＆ 1 クリック自動セットアップ**
-  - **要求**: `main.unity` を再生するだけで、API キー無し・外部サーバー無しで ANi モードが動作するようにする。Unity メニューから 1 クリックで必要オブジェクト・参照を設定できる Editor スクリプトを提供する。
-  - **合格条件**: 人手で Inspector を細かく組まなくても、Editor メニュー実行→再生でエラーゼロのまま P0 デモが動く。
+  - **要求**: `main.unity` を再生するだけで、元のチャット UI（`InputField` / 送信ボタン）・`LLMController`・`SpeechController` を無効化／非表示にし、API キー無し・外部サーバー無しで ANi の一連の演出が起動するようにする。右上 3 ボタン（調整 / 体験 / 情報）は P0 では表示制御と仮のクリック反応（マイク状態確認等）までとし、中身は P1/P2 で差し込める構造にする。Unity メニューの 1 クリック自動セットアップ（既存 `ANiSceneSetup` の拡張）で全オブジェクト・UI・カメラ画角・参照を構成・保存できるようにする。
+  - **合格条件**: 人手で Inspector を細かく組まなくても、Editor メニュー実行→再生でエラーゼロのまま P0 デモ全体が動作する。
 
 - **`FE-P0-5`: スマホ実機ビルド・動作確認**
   - **要求**: iOS（Xcode）または Android（APK）実機でマイク許可〜発声反応デモの動作を確認する。
