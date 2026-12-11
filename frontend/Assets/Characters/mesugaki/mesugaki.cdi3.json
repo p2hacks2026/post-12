@@ -1,0 +1,284 @@
+{
+	"Version": 3,
+	"Parameters": [
+		{
+			"Id": "ParamAngleX",
+			"GroupId": "",
+			"Name": "角度 X"
+		},
+		{
+			"Id": "ParamAngleY",
+			"GroupId": "",
+			"Name": "角度 Y"
+		},
+		{
+			"Id": "ParamAngleZ",
+			"GroupId": "",
+			"Name": "角度 Z"
+		},
+		{
+			"Id": "ParamEyeLOpen",
+			"GroupId": "",
+			"Name": "左目　開閉"
+		},
+		{
+			"Id": "ParamEyeLSmile",
+			"GroupId": "",
+			"Name": "左目　笑顔"
+		},
+		{
+			"Id": "ParamEyeROpen",
+			"GroupId": "",
+			"Name": "右目　開閉"
+		},
+		{
+			"Id": "ParamEyeRSmile",
+			"GroupId": "",
+			"Name": "右目　笑顔"
+		},
+		{
+			"Id": "ParamEyeBallX",
+			"GroupId": "",
+			"Name": "目玉 X"
+		},
+		{
+			"Id": "ParamEyeBallY",
+			"GroupId": "",
+			"Name": "目玉 Y"
+		},
+		{
+			"Id": "ParamBrowLY",
+			"GroupId": "",
+			"Name": "左眉　上下"
+		},
+		{
+			"Id": "ParamBrowRY",
+			"GroupId": "",
+			"Name": "右眉　上下"
+		},
+		{
+			"Id": "ParamBrowLX",
+			"GroupId": "",
+			"Name": "左眉　左右"
+		},
+		{
+			"Id": "ParamBrowRX",
+			"GroupId": "",
+			"Name": "右眉　左右"
+		},
+		{
+			"Id": "ParamBrowLAngle",
+			"GroupId": "",
+			"Name": "左眉　角度"
+		},
+		{
+			"Id": "ParamBrowRAngle",
+			"GroupId": "",
+			"Name": "右眉　角度"
+		},
+		{
+			"Id": "ParamBrowLForm",
+			"GroupId": "",
+			"Name": "左眉　変形"
+		},
+		{
+			"Id": "ParamBrowRForm",
+			"GroupId": "",
+			"Name": "右眉　変形"
+		},
+		{
+			"Id": "ParamMouthForm",
+			"GroupId": "",
+			"Name": "口　変形"
+		},
+		{
+			"Id": "ParamMouthOpenY",
+			"GroupId": "",
+			"Name": "口　開閉"
+		},
+		{
+			"Id": "ParamCheek",
+			"GroupId": "",
+			"Name": "照れ"
+		},
+		{
+			"Id": "ParamBodyAngleX",
+			"GroupId": "",
+			"Name": "体の回転 X"
+		},
+		{
+			"Id": "ParamBodyAngleY",
+			"GroupId": "",
+			"Name": "体の回転 Y"
+		},
+		{
+			"Id": "ParamBodyAngleZ",
+			"GroupId": "",
+			"Name": "体の回転 Z"
+		},
+		{
+			"Id": "ParamBreath",
+			"GroupId": "",
+			"Name": "呼吸"
+		},
+		{
+			"Id": "Param",
+			"GroupId": "",
+			"Name": "ツインテール揺れ"
+		},
+		{
+			"Id": "ParamHairFront",
+			"GroupId": "",
+			"Name": "髪揺れ　前"
+		},
+		{
+			"Id": "ParamHairSide",
+			"GroupId": "",
+			"Name": "髪揺れ　横"
+		},
+		{
+			"Id": "ParamHairBack",
+			"GroupId": "",
+			"Name": "髪揺れ　後"
+		},
+		{
+			"Id": "teareyes",
+			"GroupId": "",
+			"Name": "涙目"
+		},
+		{
+			"Id": "arm",
+			"GroupId": "",
+			"Name": "煽り腕"
+		}
+	],
+	"ParameterGroups": [],
+	"Parts": [
+		{
+			"Id": "Part9",
+			"Name": "煽り差分"
+		},
+		{
+			"Id": "Part20",
+			"Name": "頭部"
+		},
+		{
+			"Id": "Part22",
+			"Name": "体"
+		},
+		{
+			"Id": "Part30",
+			"Name": "髪裏"
+		},
+		{
+			"Id": "Part10",
+			"Name": "髪"
+		},
+		{
+			"Id": "Part11",
+			"Name": "顔"
+		},
+		{
+			"Id": "Part23",
+			"Name": "上着胴体"
+		},
+		{
+			"Id": "Part24",
+			"Name": "上着R"
+		},
+		{
+			"Id": "Part25",
+			"Name": "上着L"
+		},
+		{
+			"Id": "Part26",
+			"Name": "胴体"
+		},
+		{
+			"Id": "Part27",
+			"Name": "腕R"
+		},
+		{
+			"Id": "Part28",
+			"Name": "腕L"
+		},
+		{
+			"Id": "Part29",
+			"Name": "首"
+		},
+		{
+			"Id": "Part",
+			"Name": "右　涙"
+		},
+		{
+			"Id": "Part5",
+			"Name": "左　涙"
+		},
+		{
+			"Id": "Part12",
+			"Name": "目R"
+		},
+		{
+			"Id": "Part15",
+			"Name": "目L"
+		},
+		{
+			"Id": "Part18",
+			"Name": "口"
+		},
+		{
+			"Id": "Part19",
+			"Name": "輪郭"
+		},
+		{
+			"Id": "Part2",
+			"Name": "ハイライト"
+		},
+		{
+			"Id": "Part3",
+			"Name": "塗り のコピー"
+		},
+		{
+			"Id": "Part4",
+			"Name": "線画 のコピー"
+		},
+		{
+			"Id": "Part6",
+			"Name": "ハイライト"
+		},
+		{
+			"Id": "Part7",
+			"Name": "塗り"
+		},
+		{
+			"Id": "Part8",
+			"Name": "線画"
+		},
+		{
+			"Id": "Part13",
+			"Name": "まつ毛大R"
+		},
+		{
+			"Id": "Part14",
+			"Name": "瞳R"
+		},
+		{
+			"Id": "Part16",
+			"Name": "まつ毛大Lのコピー"
+		},
+		{
+			"Id": "Part17",
+			"Name": "瞳Lのコピー"
+		}
+	],
+	"CombinedParameters": [
+		[
+			"ParamEyeBallX",
+			"ParamEyeBallY"
+		],
+		[
+			"ParamMouthForm",
+			"ParamMouthOpenY"
+		]
+	]
+}

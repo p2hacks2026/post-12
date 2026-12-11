@@ -190,7 +190,7 @@ namespace ANi.EditorTools
         private static void BuildResult(SerializedObject hud, RectTransform parent, TMP_FontAsset font, Sprite sprite)
         {
             RectTransform good = CreateRect("Good", parent);
-            Place(good, Center, new Vector2(0f, -60f), new Vector2(520f, 190f));
+            Place(good, Center, new Vector2(0f, 600f), new Vector2(520f, 190f));
             AddPanelImage(good, sprite, Accent, raycastTarget: false);
             CanvasGroup goodGroup = good.gameObject.AddComponent<CanvasGroup>();
             TMP_Text goodText = CreateText("Text", good, "Good!", font, 120f, Color.white);
@@ -198,10 +198,10 @@ namespace ANi.EditorTools
             Stretch((RectTransform)goodText.transform);
 
             Button retry = CreateButton("Retry Button", parent, sprite, Accent, "もう一度", font, 46f, Color.white);
-            Place((RectTransform)retry.transform, Center, new Vector2(-190f, -290f), new Vector2(350f, 130f));
+            Place((RectTransform)retry.transform, Center, new Vector2(-190f, -520f), new Vector2(350f, 130f));
 
             Button end = CreateButton("End Button", parent, sprite, Color.white, "終了", font, 46f, Ink);
-            Place((RectTransform)end.transform, Center, new Vector2(190f, -290f), new Vector2(350f, 130f));
+            Place((RectTransform)end.transform, Center, new Vector2(190f, -520f), new Vector2(350f, 130f));
 
             Set(hud, "goodRect", good);
             Set(hud, "goodGroup", goodGroup);

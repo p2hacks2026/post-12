@@ -75,6 +75,10 @@ namespace ANi.Avatar
         [Tooltip("Live2D モデルのルート（CubismModel が付いている GameObject）。空なら自動で探します。")]
         [SerializeField] private GameObject model;
 
+        [Tooltip("プロシージャルモーション。これが動かしているパラメータは、フォールバック表情では上書きしません"
+            + "（空なら同じ GameObject／シーンから探します）。")]
+        [SerializeField] private AvatarMotionDriver motion;
+
         [Header("表情スロット（後から .exp3 を差し込めます）")]
         [SerializeField] private ExpressionSlot surprised = new ExpressionSlot
         {
@@ -89,6 +93,8 @@ namespace ANi.Avatar
                 new ParameterTarget("ParamMouthForm", -0.4f),
                 new ParameterTarget("ParamMouthOpenY", 0.7f),
                 new ParameterTarget("ParamAngleY", 8f),
+                new ParameterTarget("teareyes", 0f),
+                new ParameterTarget("arm", 0f),
             },
         };
 
@@ -108,6 +114,8 @@ namespace ANi.Avatar
                 new ParameterTarget("ParamAngleY", 6f),
                 new ParameterTarget("ParamAngleZ", -8f),
                 new ParameterTarget("ParamBodyAngleZ", -6f),
+                new ParameterTarget("teareyes", 0.4f),
+                new ParameterTarget("arm", 0f),
             },
         };
 
@@ -117,8 +125,8 @@ namespace ANi.Avatar
             disableEyeBlink = true,
             fallback = new[]
             {
-                new ParameterTarget("ParamEyeLOpen", 0f),
-                new ParameterTarget("ParamEyeROpen", 0f),
+                new ParameterTarget("ParamEyeLOpen", 0.55f),
+                new ParameterTarget("ParamEyeROpen", 0.55f),
                 new ParameterTarget("ParamEyeLSmile", 0f),
                 new ParameterTarget("ParamEyeRSmile", 0f),
                 new ParameterTarget("ParamBrowLForm", -1f),
@@ -127,18 +135,19 @@ namespace ANi.Avatar
                 new ParameterTarget("ParamCheek", 1f),
                 new ParameterTarget("ParamAngleY", -10f),
                 new ParameterTarget("ParamAngleZ", 5f),
+                new ParameterTarget("teareyes", 1f),
+                new ParameterTarget("arm", 0f),
             },
         };
 
         [Header("フォールバック")]
-        [Tooltip("Live2DExpressionController が無いモデルで smile の代わりに使うパラメータ値。")]
+        [Tooltip("Live2DExpressionController が無いモデルで smile（煽り）の代わりに使うパラメータ値。目は自動まばたき、腕は AvatarMotionDriver に任せます。")]
         [SerializeField] private ParameterTarget[] smileFallback =
         {
-            new ParameterTarget("ParamEyeLOpen", 0f),
-            new ParameterTarget("ParamEyeROpen", 0f),
-            new ParameterTarget("ParamEyeLSmile", 1f),
-            new ParameterTarget("ParamEyeRSmile", 1f),
+            new ParameterTarget("ParamEyeLSmile", 0.6f),
+            new ParameterTarget("ParamEyeRSmile", 0.6f),
             new ParameterTarget("ParamMouthForm", 1f),
+            new ParameterTarget("teareyes", 0f),
         };
 
         [Tooltip("フォールバック表情へ切り替わる速さ（時定数・秒）。")]
@@ -197,7 +206,7 @@ namespace ANi.Avatar
                     break;
 
                 case AvatarExpression.Smile:
-                    _activePose = PlayBase("smile", eyeBlink: false) ? -1 : 0;
+                    _activePose = PlayBase("smile", eyeBlink: true) ? -1 : 0;
                     break;
 
                 case AvatarExpression.Surprised:
@@ -249,6 +258,14 @@ namespace ANi.Avatar
                 DrivenParameter driven = _driven[i];
                 CubismParameter parameter = driven.Parameter;
                 if (parameter == null) continue;
+
+                // モーション側が動かしているパラメータは任せる（二重に上書きすると、髪の物理演算に渡した
+                // 角度と見た目がずれたり、涙・眉の動きが止まったりする）。
+                if (motion != null && motion.Owns(parameter))
+                {
+                    driven.WroteLastFrame = false;
+                    continue;
+                }
 
                 // 通常は CubismParameterStore が毎フレーム元の値へ戻してくれる。戻す仕組みが無いモデルでは
                 // 前フレームに自分が書いた値がそのまま残るので、その場合は覚えておいた元の値を基準にする。
@@ -344,6 +361,9 @@ namespace ANi.Avatar
         {
             if (_resolvedModel && _cubismModel != null) return;
             _resolvedModel = true;
+
+            if (motion == null) motion = GetComponent<AvatarMotionDriver>();
+            if (motion == null) motion = FindFirstObjectByType<AvatarMotionDriver>();
 
             _cubismModel = model != null ? model.GetComponentInChildren<CubismModel>(true) : null;
             if (_cubismModel == null) _cubismModel = FindFirstObjectByType<CubismModel>();

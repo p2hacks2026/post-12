@@ -38,6 +38,7 @@ namespace ANi.Session
         [SerializeField] private VoiceAnalyzer analyzer;
         [SerializeField] private AvatarStage stage;
         [SerializeField] private AvatarExpressionDriver expressions;
+        [SerializeField] private AvatarMotionDriver motion;
         [SerializeField] private VoiceLinePlayer voice;
         [SerializeField] private SessionHud hud;
         [SerializeField] private WindLinesGraphic windLines;
@@ -57,6 +58,10 @@ namespace ANi.Session
         [Tooltip("演出の強さが声の強さに追従する時定数（秒）。")]
         [SerializeField] private float effectSmoothingSeconds = 0.12f;
 
+        [Header("RESULT")]
+        [Tooltip("ON にすると RESULT 時に笑顔＋労い台詞を再生します。OFF なら泣き演出のまま Good! とボタンを表示します。")]
+        [SerializeField] private bool playResultPraise = false;
+
         [Header("ENDED")]
         [SerializeField, TextArea(1, 3)] private string endedMessage = "おつかれさま！\nまたいつでも叫びにきてね。";
 
@@ -71,7 +76,7 @@ namespace ANi.Session
             + "声の大きさや長さに合わせて妹がリアルタイムに反応します。\n\n"
             + "【クレジット】\n"
             + "・音声：COEIROINK:リリンちゃん\n"
-            + "・アバター：Live2D Cubism SDK（仮モデル：桃瀬ひより）\n\n"
+            + "・アバター：オリジナルモデル（Live2D Cubism SDK）\n\n"
             + "【プライバシーについて】\n"
             + "マイクから取得した音声は、演出のため端末内でのみリアルタイム処理されます。"
             + "外部サーバーへの送信・保存は一切行いません。";
@@ -148,6 +153,7 @@ namespace ANi.Session
                 hud.SetMuted(voice != null && voice.IsMuted);
             }
             if (stage != null) stage.HideImmediate();
+            if (motion != null) motion.Restart();
             ResetEffects();
 
             _machine.Restart();
@@ -335,10 +341,17 @@ namespace ANi.Session
             if (current == _shownStage) return;
 
             _shownStage = current;
-            if (expressions == null) return;
 
-            if (current == ImpactStage.Wind) expressions.SetExpression(AvatarExpression.Wind);
-            else if (current == ImpactStage.Surprised) expressions.SetExpression(AvatarExpression.Surprised);
+            if (current == ImpactStage.Wind)
+            {
+                if (expressions != null) expressions.SetExpression(AvatarExpression.Wind);
+                if (motion != null) motion.SetMood(AvatarMood.Wind);
+            }
+            else if (current == ImpactStage.Surprised)
+            {
+                if (expressions != null) expressions.SetExpression(AvatarExpression.Surprised);
+                if (motion != null) motion.SetMood(AvatarMood.Surprised);
+            }
         }
 
         /// <summary>傾き・揺れ・風圧ライン・カメラシェイクの強さを、状態と声の強さから決める。</summary>
@@ -369,6 +382,13 @@ namespace ANi.Session
             if (windTarget <= 0f && _effectLevel < 0.001f) _effectLevel = 0f;
 
             if (stage != null) stage.SetReaction(tiltTarget, shakeTarget);
+            if (motion != null)
+            {
+                // 顔・体の傾き、震え、髪にかかる風、涙目の量は、声の強さと内部達成度にリアルタイムで連動させる。
+                bool voiceActive = _machine.State == SessionState.Impact && _machine.IsVoiceActive;
+                motion.SetVoice(voiceActive, voiceActive ? _machine.VoiceIntensity : 0f, _machine.Progress);
+            }
+
             if (windLines != null) windLines.Intensity = _effectLevel;
             if (cameraShake != null) cameraShake.Intensity = _effectLevel;
         }
@@ -413,6 +433,7 @@ namespace ANi.Session
             _introLineStarted = false;
             _shownStage = ImpactStage.None;
             if (expressions != null) expressions.SetExpression(AvatarExpression.Smile);
+            if (motion != null) motion.SetMood(AvatarMood.Taunt);
         }
 
         private void EnterTaunt(SessionState previous)
@@ -422,6 +443,7 @@ namespace ANi.Session
 
             if (stage != null && !stage.IsEntrancePlaying) stage.ShowImmediate();
             if (expressions != null) expressions.SetExpression(AvatarExpression.Smile);
+            if (motion != null) motion.SetMood(AvatarMood.Taunt);
 
             if (hud != null)
             {
@@ -475,13 +497,22 @@ namespace ANi.Session
             SetListening(false);
 
             if (expressions != null) expressions.SetExpression(AvatarExpression.Cry);
+            if (motion != null) motion.SetMood(AvatarMood.Cry);
             PlayLine(VoiceCue.Cry);
         }
 
         private void EnterResult()
         {
-            if (expressions != null) expressions.SetExpression(AvatarExpression.Smile);
-            PlayLine(VoiceCue.Result);
+            if (playResultPraise)
+            {
+                if (expressions != null) expressions.SetExpression(AvatarExpression.Smile);
+                if (motion != null) motion.SetMood(AvatarMood.Result);
+                PlayLine(VoiceCue.Result);
+            }
+            else if (hud != null)
+            {
+                hud.SetSubtitle("");
+            }
 
             if (hud != null)
             {
@@ -498,6 +529,7 @@ namespace ANi.Session
 
             if (voice != null) voice.Stop();
             if (expressions != null) expressions.SetExpression(AvatarExpression.Normal);
+            if (motion != null) motion.SetMood(AvatarMood.Idle);
 
             if (hud != null)
             {
@@ -749,6 +781,7 @@ namespace ANi.Session
         {
             _effectLevel = 0f;
             if (stage != null) stage.SetReaction(0f, 0f);
+            if (motion != null) motion.SetVoice(false, 0f, 0f);
             if (windLines != null) windLines.Intensity = 0f;
             if (cameraShake != null) cameraShake.Intensity = 0f;
         }
@@ -769,6 +802,8 @@ namespace ANi.Session
             if (stage == null) stage = FindFirstObjectByType<AvatarStage>();
             if (expressions == null) expressions = GetComponent<AvatarExpressionDriver>();
             if (expressions == null) expressions = FindFirstObjectByType<AvatarExpressionDriver>();
+            if (motion == null) motion = GetComponent<AvatarMotionDriver>();
+            if (motion == null) motion = FindFirstObjectByType<AvatarMotionDriver>();
             if (voice == null) voice = GetComponent<VoiceLinePlayer>();
             if (voice == null) voice = FindFirstObjectByType<VoiceLinePlayer>();
             if (hud == null) hud = FindFirstObjectByType<SessionHud>();
