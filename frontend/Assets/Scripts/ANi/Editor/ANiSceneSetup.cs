@@ -95,6 +95,41 @@ namespace ANi.EditorTools
             }
         }
 
+        [MenuItem("ANi/Rebuild UI (Icons + Info Popup)", priority = 2)]
+        public static void RebuildUi()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorUtility.DisplayDialog(DialogTitle, "再生を停止してから実行してください。", "OK");
+                return;
+            }
+
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.path != MainScenePath)
+            {
+                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(MainScenePath) == null)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"{MainScenePath} が見つかりません。", "OK");
+                    return;
+                }
+
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
+            }
+
+            SessionHud existing = FindFirst<SessionHud>(scene);
+            if (existing != null)
+            {
+                Undo.DestroyObjectImmediate(existing.gameObject);
+            }
+
+            GameObject root = ConfigureAndSave(scene);
+            if (root == null) return;
+
+            Selection.activeGameObject = root;
+            EditorGUIUtility.PingObject(root);
+        }
+
         /// <summary>
         /// ダイアログを出さない版（batchmode の -executeMethod 用）。main.unity を開いて構成・保存する。
         /// </summary>
@@ -477,9 +512,33 @@ namespace ANi.EditorTools
         /// <summary>必要な設定が欠けていれば補う。変更した場合 true。</summary>
         public static bool EnsureMicrophoneSettings()
         {
-            if (!string.IsNullOrWhiteSpace(PlayerSettings.iOS.microphoneUsageDescription)) return false;
+            bool changed = false;
 
-            PlayerSettings.iOS.microphoneUsageDescription = DefaultMicrophoneUsageDescription;
+            if (string.IsNullOrWhiteSpace(PlayerSettings.iOS.microphoneUsageDescription))
+            {
+                PlayerSettings.iOS.microphoneUsageDescription = DefaultMicrophoneUsageDescription;
+                changed = true;
+            }
+
+            // iOS でマイク録音しながら AudioSource を再生するための Audio Session 設定を有効化する。
+            changed |= EnsureSerializedBoolSetting("Prepare IOS For Recording", true);
+            changed |= EnsureSerializedBoolSetting("Force IOS Speakers When Recording", true);
+
+            return changed;
+        }
+
+        private static bool EnsureSerializedBoolSetting(string propertyName, bool expected)
+        {
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (assets == null || assets.Length == 0 || assets[0] == null) return false;
+
+            var serialized = new SerializedObject(assets[0]);
+            SerializedProperty prop = serialized.FindProperty(propertyName);
+            if (prop == null || prop.propertyType != SerializedPropertyType.Boolean) return false;
+            if (prop.boolValue == expected) return false;
+
+            prop.boolValue = expected;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
             return true;
         }
     }

@@ -37,6 +37,9 @@ namespace ANi.Session
         [Tooltip("音声の音量。")]
         [SerializeField, Range(0f, 1f)] private float volume = 1f;
 
+        [Tooltip("ON にすると音声のみ無音にし、字幕と演出はそのまま進行します。")]
+        [SerializeField] private bool isMuted;
+
         [Header("出迎え・煽り（INTRO / TAUNT）")]
         [Tooltip("先頭から順に再生し、最後まで行ったら先頭へ戻ります。")]
         [SerializeField] private AudioClip[] tauntClips = Array.Empty<AudioClip>();
@@ -94,7 +97,24 @@ namespace ANi.Session
         public bool IsBusy => _remainingSeconds > 0f;
 
         /// <summary>実際に音声がスピーカーから出ているか（マイクが拾いうる状態か）。</summary>
-        public bool IsAudioPlaying => _audioStarted && voiceSource != null && voiceSource.isPlaying;
+        public bool IsAudioPlaying => !isMuted && _audioStarted && voiceSource != null && voiceSource.isPlaying;
+
+        /// <summary>ミュート中か。</summary>
+        public bool IsMuted => isMuted;
+
+        /// <summary>ミュートを設定する（再生中の音声にも即座に反映）。</summary>
+        public void SetMuted(bool muted)
+        {
+            isMuted = muted;
+            if (voiceSource != null) voiceSource.mute = isMuted;
+        }
+
+        /// <summary>ミュートを切り替えて、切り替え後の状態を返す。</summary>
+        public bool ToggleMute()
+        {
+            SetMuted(!isMuted);
+            return isMuted;
+        }
 
         /// <summary>いま表示すべき字幕。無ければ空文字。</summary>
         public string CurrentSubtitle { get; private set; } = "";
@@ -131,6 +151,7 @@ namespace ANi.Session
                 EnsureSource();
                 voiceSource.clip = clip;
                 voiceSource.volume = volume;
+                voiceSource.mute = isMuted;
                 voiceSource.loop = false;
                 voiceSource.Play();
                 _audioStarted = true;
