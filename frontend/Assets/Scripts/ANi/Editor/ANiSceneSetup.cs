@@ -5,6 +5,8 @@ using ANi.Effects;
 using ANi.Session;
 using ANi.UI;
 using Live2D.Cubism.Core;
+using Live2D.Cubism.Framework;
+using Live2D.Cubism.Framework.HarmonicMotion;
 using Live2D.Cubism.Framework.MouthMovement;
 using UnityEditor;
 using UnityEditor.Build;
@@ -155,6 +157,7 @@ namespace ANi.EditorTools
             changed |= EnsureComponent<VoiceAnalyzer>(root);
             changed |= EnsureComponent<AvatarStage>(root, out bool addedStage);
             changed |= EnsureComponent<AvatarExpressionDriver>(root);
+            changed |= EnsureComponent<AvatarMotionDriver>(root, out bool addedMotion);
             changed |= EnsureComponent<VoiceLinePlayer>(root);
             changed |= EnsureComponent<CameraShake>(root);
             changed |= EnsureComponent<ANiSessionController>(root);
@@ -162,6 +165,7 @@ namespace ANi.EditorTools
             var analyzer = root.GetComponent<VoiceAnalyzer>();
             var stage = root.GetComponent<AvatarStage>();
             var expressions = root.GetComponent<AvatarExpressionDriver>();
+            var motion = root.GetComponent<AvatarMotionDriver>();
             var voice = root.GetComponent<VoiceLinePlayer>();
             var cameraShake = root.GetComponent<CameraShake>();
             var controller = root.GetComponent<ANiSessionController>();
@@ -176,6 +180,7 @@ namespace ANi.EditorTools
                 modelChanged = SetSceneReference(stage, "modelRoot", model.transform);
                 changed |= modelChanged;
                 changed |= SetSceneReference(expressions, "model", model.gameObject);
+                changed |= SetSceneReference(motion, "model", model.gameObject);
             }
             else
             {
@@ -193,6 +198,10 @@ namespace ANi.EditorTools
             }
 
             changed |= EnsureVoiceSource(root, voice, model);
+            if (model != null)
+            {
+                changed |= EnsureLive2DDefaults(model, voice, notes);
+            }
 
             // 3. 既存チャット UI の無効化
             changed |= ANiChatModeSwitch.DisableChat(scene, notes);
@@ -208,6 +217,10 @@ namespace ANi.EditorTools
             changed |= SetReferenceIfMissing(controller, "analyzer", analyzer);
             changed |= SetReferenceIfMissing(controller, "stage", stage);
             changed |= SetReferenceIfMissing(controller, "expressions", expressions);
+            changed |= SetReferenceIfMissing(controller, "motion", motion);
+            changed |= SetReferenceIfMissing(expressions, "motion", motion);
+            changed |= SetReferenceIfMissing(motion, "stage", stage);
+            if (addedMotion) notes.Add("プロシージャルモーション（Avatar Motion Driver）を追加しました。");
             changed |= SetReferenceIfMissing(controller, "voice", voice);
             changed |= SetReferenceIfMissing(controller, "cameraShake", cameraShake);
             changed |= SetReferenceIfMissing(controller, "hud", hud);
@@ -339,6 +352,128 @@ namespace ANi.EditorTools
 
             property.objectReferenceValue = source;
             serialized.ApplyModifiedProperties();
+            return true;
+        }
+
+        /// <summary>
+        /// 新規インポートした Live2D モデルに、呼吸・自動まばたき・音声リップシンク・ParameterStore を自動構成する。
+        /// </summary>
+        private static bool EnsureLive2DDefaults(CubismModel model, VoiceLinePlayer voice, List<string> notes)
+        {
+            bool changed = false;
+            GameObject modelObj = model.gameObject;
+
+            // 1. ParameterStore（表情切り替え・フォールバック解除時に元の値へ戻す）
+            if (modelObj.GetComponent<CubismParameterStore>() == null)
+            {
+                Undo.AddComponent<CubismParameterStore>(modelObj);
+                changed = true;
+            }
+
+            // 2. 自動まばたき
+            CubismEyeBlinkController eyeBlink = modelObj.GetComponent<CubismEyeBlinkController>();
+            if (eyeBlink == null)
+            {
+                eyeBlink = Undo.AddComponent<CubismEyeBlinkController>(modelObj);
+                eyeBlink.BlendMode = CubismParameterBlendMode.Override;
+                changed = true;
+            }
+
+            if (modelObj.GetComponent<CubismAutoEyeBlinkInput>() == null)
+            {
+                Undo.AddComponent<CubismAutoEyeBlinkInput>(modelObj);
+                changed = true;
+            }
+
+            // 3. 呼吸（HarmonicMotionController + ParamBreath）
+            CubismHarmonicMotionController harmonic = modelObj.GetComponent<CubismHarmonicMotionController>();
+            if (harmonic == null)
+            {
+                harmonic = Undo.AddComponent<CubismHarmonicMotionController>(modelObj);
+                harmonic.BlendMode = CubismParameterBlendMode.Override;
+                harmonic.ChannelTimescales = new[] { 1f };
+                changed = true;
+            }
+            else if (harmonic.ChannelTimescales == null || harmonic.ChannelTimescales.Length == 0)
+            {
+                Undo.RecordObject(harmonic, "Configure HarmonicMotion timescales");
+                harmonic.ChannelTimescales = new[] { 1f };
+                changed = true;
+            }
+
+            CubismParameter breathParam = model.Parameters != null ? model.Parameters.FindById("ParamBreath") : null;
+            if (breathParam != null && breathParam.GetComponent<CubismHarmonicMotionParameter>() == null)
+            {
+                CubismHarmonicMotionParameter breath = Undo.AddComponent<CubismHarmonicMotionParameter>(breathParam.gameObject);
+                breath.Channel = 0;
+                breath.Direction = CubismHarmonicMotionDirection.Centric;
+                breath.NormalizedOrigin = 0.5f;
+                breath.NormalizedRange = 0.5f;
+                breath.Duration = 3.2f;
+                changed = true;
+            }
+
+            // 4. 音声リップシンク（MouthController + AudioMouthInput）
+            CubismMouthController mouth = modelObj.GetComponent<CubismMouthController>();
+            if (mouth == null)
+            {
+                mouth = Undo.AddComponent<CubismMouthController>(modelObj);
+                mouth.BlendMode = CubismParameterBlendMode.Override;
+                changed = true;
+            }
+            else if (mouth.BlendMode == CubismParameterBlendMode.Multiply && MouthStaysClosedWithMultiply(model))
+            {
+                // 「乗算」は口パラメータの現在値に開き具合を掛けるので、既定値が 0 の口は永久に開かない。
+                Undo.RecordObject(mouth, "Fix lip sync blend mode");
+                mouth.BlendMode = CubismParameterBlendMode.Override;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(mouth);
+                notes.Add("リップシンクの Blend Mode を Multiply から Override に変更しました（Multiply では口が開きません）。");
+                changed = true;
+            }
+
+            CubismAudioMouthInput mouthInput = modelObj.GetComponent<CubismAudioMouthInput>();
+            if (mouthInput == null)
+            {
+                mouthInput = Undo.AddComponent<CubismAudioMouthInput>(modelObj);
+                mouthInput.Gain = 2.0f;
+                mouthInput.Smoothing = 0.1f;
+                changed = true;
+            }
+
+            if (voice != null)
+            {
+                var voiceSerialized = new SerializedObject(voice);
+                SerializedProperty sourceProp = voiceSerialized.FindProperty("voiceSource");
+                if (sourceProp != null && sourceProp.objectReferenceValue is AudioSource audioSource
+                    && mouthInput.AudioInput != audioSource)
+                {
+                    Undo.RecordObject(mouthInput, "Wire ANi voice to lip sync");
+                    mouthInput.AudioInput = audioSource;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(mouthInput);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                notes.Add($"Live2D モデル \"{modelObj.name}\" に呼吸・自動まばたき・リップシンクを構成しました。");
+            }
+
+            return changed;
+        }
+
+        /// <summary>リップシンク対象の口パラメータの既定値が、どれも 0 以下か（＝乗算では口が開かないか）。</summary>
+        private static bool MouthStaysClosedWithMultiply(CubismModel model)
+        {
+            CubismMouthParameter[] targets = model.GetComponentsInChildren<CubismMouthParameter>(true);
+            if (targets.Length == 0) return false;
+
+            foreach (CubismMouthParameter target in targets)
+            {
+                CubismParameter parameter = target.GetComponent<CubismParameter>();
+                if (parameter != null && parameter.DefaultValue > 0f) return false;
+            }
+
             return true;
         }
 

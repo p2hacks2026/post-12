@@ -98,6 +98,8 @@ namespace ANi.Avatar
         private float _shake;
         private float _punchRemaining;
         private float _noiseTime;
+        private Vector2 _motionOffset;
+        private float _motionTilt;
 
         /// <summary>アバターのルート。</summary>
         public Transform ModelRoot => modelRoot;
@@ -161,6 +163,18 @@ namespace ANi.Avatar
         public void Punch()
         {
             _punchRemaining = punchSeconds;
+        }
+
+        /// <summary>
+        /// モーション由来の「体ごとの動き」を重ねる（<see cref="AvatarMotionDriver"/> が毎フレーム呼ぶ）。
+        /// 体や顔の上下のパラメータを持たないモデルでも、うなずき・しゃくり上げ・体の揺れが見えるようにするためのもの。
+        /// </summary>
+        /// <param name="offset">位置のずれ（画面の高さに対する割合。右・上が正）。</param>
+        /// <param name="tiltDegrees">画面下端の中央を基点にした傾き（度。反時計回りが正）。</param>
+        public void SetMotionOffset(Vector2 offset, float tiltDegrees)
+        {
+            _motionOffset = offset;
+            _motionTilt = tiltDegrees;
         }
 
         /// <summary>
@@ -269,8 +283,8 @@ namespace ANi.Avatar
             float punch = punchSeconds > 0f ? _punchRemaining / punchSeconds : 0f;
             scale *= 1f - pushBackScale * _tilt + punchScale * punch * punch;
 
-            float angle = maxTiltDegrees * _tilt;
-            Vector3 jitter = Vector3.zero;
+            float angle = maxTiltDegrees * _tilt + _motionTilt;
+            Vector3 jitter = new Vector3(_motionOffset.x, _motionOffset.y, 0f) * _viewHeight;
             if (_shake > 0f)
             {
                 float amplitude = shakeAmplitude * _viewHeight * _shake;
@@ -295,6 +309,8 @@ namespace ANi.Avatar
             _tilt = 0f;
             _shake = 0f;
             _punchRemaining = 0f;
+            _motionOffset = Vector2.zero;
+            _motionTilt = 0f;
         }
 
         private void Resolve()
