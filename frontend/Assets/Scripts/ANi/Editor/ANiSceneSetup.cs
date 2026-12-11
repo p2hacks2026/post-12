@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using ANi.Audio;
 using ANi.Avatar;
 using ANi.Effects;
@@ -644,6 +645,8 @@ namespace ANi.EditorTools
         public const string DefaultMicrophoneUsageDescription =
             "声の大きさや長さにアバターが反応するためにマイクを使用します。";
 
+        public const string DefaultAppIconPath = "Assets/UI/AppIcon.png";
+
         /// <summary>必要な設定が欠けていれば補う。変更した場合 true。</summary>
         public static bool EnsureMicrophoneSettings()
         {
@@ -658,8 +661,21 @@ namespace ANi.EditorTools
             // iOS でマイク録音しながら AudioSource を再生するための Audio Session 設定を有効化する。
             changed |= EnsureSerializedBoolSetting("Prepare IOS For Recording", true);
             changed |= EnsureSerializedBoolSetting("Force IOS Speakers When Recording", true);
+            changed |= EnsureAppIcon();
 
             return changed;
+        }
+
+        private static bool EnsureAppIcon()
+        {
+            Texture2D[] existing = PlayerSettings.GetIcons(NamedBuildTarget.Unknown, IconKind.Any);
+            if (existing != null && existing.Length > 0 && existing[0] != null) return false;
+
+            Texture2D icon = AssetDatabase.LoadAssetAtPath<Texture2D>(DefaultAppIconPath);
+            if (icon == null) return false;
+
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            return true;
         }
 
         private static bool EnsureSerializedBoolSetting(string propertyName, bool expected)
@@ -691,8 +707,33 @@ namespace ANi.EditorTools
 
             if (ANiPlayerSettings.EnsureMicrophoneSettings())
             {
-                Debug.Log("[ANi][Build] iOS のマイク利用目的（NSMicrophoneUsageDescription）が未設定だったため既定文言を設定しました。");
+                Debug.Log("[ANi][Build] iOS ビルド用の必須設定（マイク利用目的・録音設定・アイコン）を補完しました。");
             }
         }
     }
+
+#if UNITY_IOS
+    /// <summary>
+    /// TestFlight アップロード時の輸出コンプライアンス確認を自動通過するため、
+    /// iOS ビルド後の Info.plist に ITSAppUsesNonExemptEncryption = false を追記する。
+    /// </summary>
+    internal sealed class ANiIosBuildPostprocessor : IPostprocessBuildWithReport
+    {
+        public int callbackOrder => 100;
+
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.iOS) return;
+
+            string plistPath = Path.Combine(report.summary.outputPath, "Info.plist");
+            if (!File.Exists(plistPath)) return;
+
+            var plist = new UnityEditor.iOS.Xcode.PlistDocument();
+            plist.ReadFromFile(plistPath);
+            plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
+            plist.WriteToFile(plistPath);
+            Debug.Log("[ANi][Build] Info.plist に ITSAppUsesNonExemptEncryption = false を設定しました。");
+        }
+    }
+#endif
 }

@@ -5,6 +5,7 @@
 ## ドキュメント一覧
 - [SPEC.md](./SPEC.md) : **ANi 開発仕様書 & 作業一覧**（他の AI やメンバーにそのまま渡して実装を進められる仕様書）
 - [EXPERIMENT_PROTOCOL.md](./EXPERIMENT_PROTOCOL.md) : **音響検証プロトコル（実験手順書）**（消音効果・内部マイク検証の手順とデータ共有ルール）
+- [TESTFLIGHT_GUIDE.md](./TESTFLIGHT_GUIDE.md) : **iOS / TestFlight ビルド・配信手順**（再アップロード手順と外部テスト審査メモ例）
 
 ## 今後追加するメモの例
 - マイク配置・周波数応答の実験ログ
