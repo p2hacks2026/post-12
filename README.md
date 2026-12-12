@@ -31,7 +31,8 @@
 将来的にはキャラクターを「理不尽な上司」や「モンスター」などに差し替えることで、あらゆる層のストレス発散プラットフォームへ拡張可能です。
 
 ## スクリーンショット(任意)
-ここにはスクリーンショットを貼ります。そのままでもよいですし、画像を編集しておしゃれにしてもよいです(全くの捏造というのはしないでください)。GitHubのエディタに画像をドロップ&ドロップすると張り付きます。
+<img width="1206" height="2622" alt="image" src="https://github.com/user-attachments/assets/492e407a-4ac0-4f7e-a83f-12573e739893" />
+<img width="1206" height="2622" alt="image" src="https://github.com/user-attachments/assets/5740efbd-2eee-4724-911c-09d477aa75ef" />
 
 ## 開発体制
 
