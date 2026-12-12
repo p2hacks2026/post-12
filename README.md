@@ -67,3 +67,4 @@ Live2D Cubism（キャラクターモデル制作）
 uv（Python 環境・パッケージ管理）
 COEIROINK（キャラクター音声生成：リリンちゃん）
 OpenSCAD（3D CAD）
+CLIP STUDIO PAINT(イラスト作成)
